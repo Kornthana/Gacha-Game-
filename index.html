@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stickman Random Battle Picker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800&family=Noto+Serif:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <main class="arena-shell">
+    <header class="title-panel">
+      <p class="eyebrow">Random Stickman Name Picker</p>
+      <h1>Stickman Random Battle</h1>
+      <p class="subtitle">Every round is random. One fighter remains.</p>
+      <div class="title-actions">
+        <button id="soundToggleBtn" class="mini ghost" type="button" aria-pressed="true">Sound: On</button>
+      </div>
+    </header>
+
+    <section id="setupScreen" class="screen active panel setup-panel">
+      <h2>Setup</h2>
+      <label for="namesInput">Fighters (one name per line)</label>
+      <textarea id="namesInput" rows="7" placeholder="Nova&#10;Rex&#10;Mika"></textarea>
+
+      <label for="countInput">Or use fighter count if names are empty</label>
+      <input type="number" id="countInput" min="3" placeholder="e.g. 10" />
+
+      <label for="durationInput">Battle duration (seconds, leave empty = auto 3s per fighter)</label>
+      <input type="number" id="durationInput" min="4" max="300" placeholder="Auto from fighter count" />
+
+      <label for="clashTimeInput">Fight scene time per clash (seconds)</label>
+      <input type="number" id="clashTimeInput" min="0.3" max="5" step="0.1" value="0.9" />
+
+      <p id="setupPlayerCount" class="setup-player-count">Players detected: 0</p>
+
+      <button id="startBtn" type="button">Start Random Fight</button>
+      <p id="setupError" class="error-text"></p>
+    </section>
+
+    <section id="battleScreen" class="screen panel battle-panel" aria-live="polite">
+      <div class="battle-layout">
+        <div class="arena-main-wrap">
+          <div class="arena-wrap">
+            <div class="arena-head">
+              <h2>Battle View</h2>
+              <div class="arena-head-actions">
+                <div id="battlePlayerLeft" class="battle-left-count">Left: 0</div>
+                <div id="battleTimer" class="battle-timer" aria-live="polite">01:00</div>
+                <button id="fullScreenBtn" class="mini ghost" type="button">Full Screen</button>
+                <button id="stopBattleBtn" class="mini ghost" type="button">Stop Battle</button>
+                <button id="backToMenuBtn" class="mini ghost" type="button">New Battle Menu</button>
+              </div>
+            </div>
+            <div id="arenaFullscreenRoot" class="arena-fullscreen-root">
+              <div id="arenaStage" class="arena-stage"></div>
+              <button id="exitFullScreenBtn" class="mini ghost fullscreen-exit-btn" type="button">Exit Full Screen</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="resultsScreen" class="screen panel results-panel">
+      <div id="winnerBanner" class="winner-banner"></div>
+      <h2>Final Standings</h2>
+      <ol id="resultOrder" class="result-order"></ol>
+      <div class="result-actions">
+        <button id="raceAgainBtn" type="button">Rematch (Same Fighters)</button>
+        <button id="newRaceBtn" class="ghost" type="button">New Battle</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
