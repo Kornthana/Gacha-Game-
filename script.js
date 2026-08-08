@@ -161,8 +161,63 @@
     Berserker: { blockMod: 0.02, parryMod: -0.05, ammoBonus: 0, summonCharges: 0 }
   };
 
+  const clashModifiers = [
+    {
+      id: "frenzy",
+      label: "Frenzy",
+      chance: 0.08,
+      apply: () => ({ forceHit: true, speedMult: 0.92 })
+    },
+    {
+      id: "iron-guard",
+      label: "Iron Guard",
+      chance: 0.08,
+      apply: () => ({ forceDefense: true, speedMult: 1.06 })
+    },
+    {
+      id: "ammo-cache",
+      label: "Ammo Cache",
+      chance: 0.07,
+      apply: (winner) => {
+        if (!ammoWeapons.has(winner.look.weapon)) {
+          return null;
+        }
+        const bonusAmmo = winner.look.weapon === "gun" ? 2 : 1;
+        return { bonusAmmo, speedMult: 1, instantLog: `Ammo Cache! ${winner.name} gains +${bonusAmmo} ${winner.look.weapon === "gun" ? "bullets" : "arrows"}.` };
+      }
+    },
+    {
+      id: "summon-echo",
+      label: "Summon Echo",
+      chance: 0.06,
+      apply: (winner) => {
+        if (winner.classType !== "Summoner") {
+          return null;
+        }
+        return { bonusSummon: 1, speedMult: 1.02, instantLog: `Summon Echo! ${winner.name} gains +1 summon charge.` };
+      }
+    }
+  ];
+
   function pick(arr) {
     return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function rollClashModifier(winner) {
+    for (let i = 0; i < clashModifiers.length; i += 1) {
+      const modifier = clashModifiers[i];
+      if (Math.random() < modifier.chance) {
+        const payload = modifier.apply(winner);
+        if (payload) {
+          return {
+            id: modifier.id,
+            label: modifier.label,
+            ...payload
+          };
+        }
+      }
+    }
+    return null;
   }
 
   function withAlpha(hex, alpha) {
@@ -439,6 +494,8 @@
   let isBattlePaused = false;
   let soundEnabled = true;
   let soundVolume = 0.7;
+  let lastWinnerId = null;
+  let currentWinnerStreak = 0;
   let audioCtx = null;
   let audioMasterGain = null;
   let noiseBuffer = null;
@@ -456,6 +513,7 @@
   const startBtn = document.getElementById("startBtn");
   const setupError = document.getElementById("setupError");
   const setupPlayerCount = document.getElementById("setupPlayerCount");
+  const battleFeed = document.getElementById("battleFeed");
   const fullScreenBtn = document.getElementById("fullScreenBtn");
   const exitFullScreenBtn = document.getElementById("exitFullScreenBtn");
   const stopBattleBtn = document.getElementById("stopBattleBtn");
@@ -677,6 +735,12 @@
       playTone({ freq: 392, freqEnd: 392, duration: 0.15, volume: 0.052, type: "triangle" });
       playTone({ freq: 494, freqEnd: 494, duration: 0.16, volume: 0.052, type: "triangle", when: 0.11 });
       playTone({ freq: 588, freqEnd: 588, duration: 0.2, volume: 0.056, type: "triangle", when: 0.23 });
+      return;
+    }
+
+    if (type === "streak") {
+      playTone({ freq: 510, freqEnd: 630, duration: 0.08, volume: 0.03, type: "triangle" });
+      playTone({ freq: 650, freqEnd: 820, duration: 0.1, volume: 0.026, type: "triangle", when: 0.06 });
     }
   }
 
@@ -1162,6 +1226,12 @@
     stopBattleSimulation();
     isBattlePaused = false;
     setPauseButtonState();
+    lastWinnerId = null;
+    currentWinnerStreak = 0;
+
+    if (battleFeed) {
+      battleFeed.innerHTML = "";
+    }
 
     const shuffled = shuffle(fighters);
     shuffled.forEach((fighter, index) => {
@@ -1202,6 +1272,7 @@
         }
         clearBattleTimer();
         clearMovementLoop();
+        createVictoryCelebration(champion);
         playSfx("champion");
         logLine(`${champion.name} stands alone as the arena falls silent. Ultimate battle champion.`, "final");
         schedule(showResults, 1000);
@@ -1214,6 +1285,7 @@
       const possibleWinners = alive.length > 0 ? alive : [fighters.find((f) => f.finishRank === 1)];
       const winner = pick(possibleWinners);
       const defenseAttempts = defenseAttemptCounts.get(eliminated.id) || 0;
+      const clashModifier = rollClashModifier(winner);
       const chosenTechnique = chooseTechnique(winner);
       const classProfile = getClassProfile(winner.classType);
       if (ammoWeapons.has(winner.look.weapon)) {
@@ -1223,9 +1295,24 @@
       if (chosenTechnique?.effect === "summon" && winner.classType === "Summoner" && winner.summonCharges > 0) {
         winner.summonCharges = Math.max(0, winner.summonCharges - 1);
       }
+
+      if (clashModifier?.bonusAmmo) {
+        winner.ammo += clashModifier.bonusAmmo;
+      }
+
+      if (clashModifier?.bonusSummon && winner.classType === "Summoner") {
+        winner.summonCharges += clashModifier.bonusSummon;
+      }
+
       updateFighterResourceTag(winner);
 
       let defenseOutcome = resolveDefenseOutcome(eliminated.look.weapon, eliminated.classType, defenseAttempts);
+      if (clashModifier?.forceHit) {
+        defenseOutcome = "hit";
+      } else if (clashModifier?.forceDefense && defenseOutcome === "hit") {
+        defenseOutcome = Math.random() < 0.54 ? "block" : "parry";
+      }
+
       const summonerGuardBreak = chosenTechnique?.effect === "summon"
         && winner.classType === "Summoner"
         && Math.random() < (0.42 + (classProfile.parryMod || 0));
@@ -1240,7 +1327,7 @@
       const clashTimeline = animateClash(
         winner.id,
         eliminated.id,
-        clashDurationMs,
+        Math.max(320, Math.floor(clashDurationMs * (clashModifier?.speedMult || 1))),
         chosenTechnique,
         attackProfile,
         defenseOutcome
@@ -1248,6 +1335,13 @@
       const resolutionDelay = Math.max(220, Math.floor(clashTimeline.impactMs));
 
       schedule(() => {
+        if (clashModifier?.label) {
+          logLine(`Modifier: ${clashModifier.label}`, "final");
+        }
+        if (clashModifier?.instantLog) {
+          logLine(clashModifier.instantLog);
+        }
+
         if (clashTimeline.outcome === "block") {
           defenseAttemptCounts.set(eliminated.id, defenseAttempts + 1);
           logLine(`${eliminated.name} ${pick(blockVerbs)} ${winner.name}'s ${chosenTechnique.name}.`);
@@ -1266,6 +1360,19 @@
         if (summonerGuardBreak) {
           logLine(`${winner.name}'s summon breaks through and catches ${eliminated.name} off guard.`);
         }
+
+        if (lastWinnerId === winner.id) {
+          currentWinnerStreak += 1;
+        } else {
+          lastWinnerId = winner.id;
+          currentWinnerStreak = 1;
+        }
+
+        if (currentWinnerStreak >= 2) {
+          playSfx("streak");
+          logLine(`${winner.name} is on a streak x${currentWinnerStreak}!`, "final");
+        }
+
         logLine(
           `${eliminated.name} ${pick(eliminationVerbs)} ${winner.name}'s ${chosenTechnique.name}.`,
           "elim"
@@ -1929,9 +2036,45 @@
     }
   }
 
+  function createVictoryCelebration(champion) {
+    if (!champion) {
+      return;
+    }
+
+    const node = arenaFighterNodes.get(champion.id) || document.getElementById(`arena-fighter-${champion.id}`);
+    if (!node) {
+      return;
+    }
+
+    const stageRect = arenaStage.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    const x = rect.left + rect.width / 2 - stageRect.left;
+    const y = rect.top + rect.height / 2 - stageRect.top;
+    createImpactFlare(x, y, "#ffe6a9", 760);
+    createQiRing(x, y, "#ffe6a9", 700);
+    spawnQiParticles(x, y, "#ffd37e", 20, 62, 820);
+    schedule(() => {
+      spawnQiParticles(x, y - 6, "#a7e9ff", 16, 58, 760);
+    }, 130);
+  }
+
   function logLine(text, cls) {
-    void text;
-    void cls;
+    if (!battleFeed) {
+      return;
+    }
+
+    const entry = document.createElement("p");
+    entry.textContent = text;
+    if (cls) {
+      entry.className = cls;
+    }
+    battleFeed.appendChild(entry);
+
+    while (battleFeed.children.length > 7) {
+      battleFeed.removeChild(battleFeed.firstElementChild);
+    }
+
+    battleFeed.scrollTop = battleFeed.scrollHeight;
   }
 
   function showResults() {
