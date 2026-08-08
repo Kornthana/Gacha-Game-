@@ -153,7 +153,38 @@ h2 {
 .title-actions {
   margin-top: 10px;
   display: flex;
+  align-items: center;
   justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.volume-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: rgba(8, 10, 14, 0.36);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.volume-control span {
+  letter-spacing: 0.02em;
+}
+
+.volume-control input[type="range"] {
+  width: 120px;
+  accent-color: #e0b171;
+}
+
+.volume-control strong {
+  min-width: 40px;
+  text-align: right;
+  color: #f0debe;
+  font-size: 0.8rem;
 }
 
 .screen {

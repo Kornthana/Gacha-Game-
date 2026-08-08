@@ -438,7 +438,9 @@
   let movementIntervalId = null;
   let isBattlePaused = false;
   let soundEnabled = true;
+  let soundVolume = 0.7;
   let audioCtx = null;
+  let audioMasterGain = null;
   let noiseBuffer = null;
   let lastUiSoundAt = 0;
   let lastAttackSoundAt = 0;
@@ -459,6 +461,8 @@
   const stopBattleBtn = document.getElementById("stopBattleBtn");
   const backToMenuBtn = document.getElementById("backToMenuBtn");
   const soundToggleBtn = document.getElementById("soundToggleBtn");
+  const soundVolumeInput = document.getElementById("soundVolumeInput");
+  const soundVolumeValue = document.getElementById("soundVolumeValue");
 
   const arenaFullscreenRoot = document.getElementById("arenaFullscreenRoot");
   const arenaStage = document.getElementById("arenaStage");
@@ -487,6 +491,9 @@
 
     if (!audioCtx) {
       audioCtx = new AudioContextRef();
+      audioMasterGain = audioCtx.createGain();
+      audioMasterGain.gain.setValueAtTime(soundEnabled ? soundVolume : 0, audioCtx.currentTime);
+      audioMasterGain.connect(audioCtx.destination);
       noiseBuffer = createNoiseBuffer(audioCtx, 0.28);
     }
 
@@ -497,6 +504,18 @@
     return audioCtx;
   }
 
+  function clamp01(value) {
+    return Math.min(1, Math.max(0, value));
+  }
+
+  function applyAudioMasterVolume() {
+    if (!audioCtx || !audioMasterGain) {
+      return;
+    }
+    const target = soundEnabled ? soundVolume : 0;
+    audioMasterGain.gain.setValueAtTime(target, audioCtx.currentTime);
+  }
+
   function playTone({
     freq = 440,
     freqEnd = freq,
@@ -505,7 +524,7 @@
     type = "sine",
     when = 0
   }) {
-    if (!soundEnabled) {
+    if (!soundEnabled || soundVolume <= 0) {
       return;
     }
 
@@ -527,7 +546,7 @@
     gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.03, duration));
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(audioMasterGain || ctx.destination);
     osc.start(now);
     osc.stop(now + Math.max(0.04, duration + 0.02));
   }
@@ -538,7 +557,7 @@
     lowpass = 2600,
     when = 0
   }) {
-    if (!soundEnabled) {
+    if (!soundEnabled || soundVolume <= 0) {
       return;
     }
 
@@ -562,7 +581,7 @@
 
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(audioMasterGain || ctx.destination);
     source.start(now);
     source.stop(now + Math.max(0.05, duration + 0.02));
   }
@@ -667,6 +686,17 @@
     }
     soundToggleBtn.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
     soundToggleBtn.setAttribute("aria-pressed", soundEnabled ? "true" : "false");
+    applyAudioMasterVolume();
+  }
+
+  function setSoundVolumeState() {
+    const percent = Math.round(clamp01(soundVolume) * 100);
+    if (soundVolumeInput) {
+      soundVolumeInput.value = String(percent);
+    }
+    if (soundVolumeValue) {
+      soundVolumeValue.textContent = `${percent}%`;
+    }
   }
 
   function setPauseButtonState() {
@@ -728,7 +758,8 @@
       duration: durationRaw,
       durationMode: durationRaw ? "manual" : "auto",
       clashTime: clashTimeInput.value,
-      soundEnabled
+      soundEnabled,
+      soundVolume
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   }
@@ -747,9 +778,13 @@
       durationInput.value = saved.durationMode === "manual" ? (saved.duration || "") : "";
       clashTimeInput.value = saved.clashTime || "0.9";
       soundEnabled = saved.soundEnabled !== false;
+      if (typeof saved.soundVolume === "number") {
+        soundVolume = clamp01(saved.soundVolume);
+      }
     } catch {
       namesInput.value = getDefaultNames();
       soundEnabled = true;
+      soundVolume = 0.7;
     }
   }
 
@@ -2039,6 +2074,24 @@
     });
   }
 
+  if (soundVolumeInput) {
+    soundVolumeInput.addEventListener("input", () => {
+      const value = Number.parseInt(soundVolumeInput.value, 10);
+      const normalized = Number.isFinite(value) ? value / 100 : 0.7;
+      soundVolume = clamp01(normalized);
+      setSoundVolumeState();
+      applyAudioMasterVolume();
+      saveSettings();
+    });
+
+    soundVolumeInput.addEventListener("change", () => {
+      if (soundEnabled && soundVolume > 0) {
+        ensureAudioContext();
+        playSfx("ui-click");
+      }
+    });
+  }
+
   [namesInput, countInput, durationInput, clashTimeInput].forEach((el) => {
     el.addEventListener("input", () => {
       saveSettings();
@@ -2053,6 +2106,7 @@
   });
 
   loadSettings();
+  setSoundVolumeState();
   setSoundButtonState();
   setFullscreenButtonState();
   setPauseButtonState();
